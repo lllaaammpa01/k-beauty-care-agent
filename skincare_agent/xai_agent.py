@@ -46,6 +46,13 @@ class XAIResearcher:
             "max_completion_tokens": 3000,
             "reasoning_effort": "low",
         }
+        if mode in {"routine", "replacement"}:
+            payload["tools"] = [{"type": "browser_search"}]
+            payload["messages"][0]["content"] += (
+                " Для конкретных продуктов используй browser_search по названиям средств, "
+                "предпочитай сайты производителей. Дай ссылку только на проверенную страницу. "
+                "Если проверить не удалось, укажи это явно."
+            )
         return self._request(payload)
 
     def _request(self, payload):
