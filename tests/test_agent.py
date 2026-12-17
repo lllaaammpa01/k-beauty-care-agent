@@ -28,20 +28,26 @@ class AgentTests(unittest.TestCase):
     def tearDown(self):
         self.temp.cleanup()
 
+    def test_known_type_menu(self):
+        state, _ = self.agent.handle("/routine")
+        self.assertEqual(state.flow, "routine_type")
+        _, response = self.agent.handle("💧 Сухая кожа", state)
+        self.assertEqual(response.action, "routine_ready")
+
     def test_routine_starts_with_question(self):
-        self.session, response = self.agent.handle("/routine", self.session)
+        self.session, response = self.agent.handle("/skin", self.session)
         self.assertEqual(response.category, "recommendation")
         self.assertEqual(response.action, "asked_question")
         self.assertIn("После мягкого умывания", response.text)
 
     def test_routine_starts_without_extra_warning_intro(self):
-        _, response = self.agent.handle("/routine", Session())
+        _, response = self.agent.handle("/skin", Session())
         self.assertTrue(response.text.startswith("После мягкого умывания"))
         self.assertNotIn("Не присылай фото", response.text)
 
     def test_t_zone_accepts_common_short_answers(self):
         for answer in ("нос", "в т зоне"):
-            state, _ = self.agent.handle("/routine", Session())
+            state, _ = self.agent.handle("/skin", Session())
             state, _ = self.agent.handle("сухая", state)
             state, response = self.agent.handle(answer, state)
             self.assertEqual(response.category, "recommendation")
@@ -53,23 +59,23 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(response.category, "uncertain")
 
     def test_routine_classifies_and_recommends_catalog_items(self):
-        self.session, _ = self.agent.handle("/routine", self.session)
-        for answer in ("сухая и стянутая", "блеска почти нет", "щеки сухие", "нет", "простой уход"):
+        self.session, _ = self.agent.handle("/skin", self.session)
+        for answer in ("сухая и стянутая", "блеска почти нет", "щеки сухие", "простой уход"):
             self.session, response = self.agent.handle(answer, self.session)
         self.assertEqual(response.category, "recommendation")
-        self.assertIn("предварительно похоже на сухая", response.text)
-        self.assertIn("1025 Dokdo Cream", response.text)
+        self.assertIn("Предполагаемый тип кожи — сухая", response.text)
+        self.assertIn("Hyaluronic Acid Moist Cream", response.text)
         self.assertIn("SPF50+", response.text)
 
     def test_unclear_answer_repeats_current_question(self):
-        self.session, _ = self.agent.handle("/routine", self.session)
+        self.session, _ = self.agent.handle("/skin", self.session)
         self.session, response = self.agent.handle("не знаю", self.session)
         self.assertEqual(response.category, "unclear")
         self.assertIn("После мягкого умывания", response.text)
         self.assertEqual(self.session.stage, 0)
 
     def test_skin_reaction_is_handed_off_without_recommendation(self):
-        self.session, _ = self.agent.handle("/routine", self.session)
+        self.session, _ = self.agent.handle("/skin", self.session)
         for answer in ("сбалансированная", "только в Т-зоне", "щеки обычные"):
             self.session, _ = self.agent.handle(answer, self.session)
         self.session, response = self.agent.handle("да, была сыпь", self.session)
