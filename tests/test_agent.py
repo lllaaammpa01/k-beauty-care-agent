@@ -65,7 +65,7 @@ class AgentTests(unittest.TestCase):
         self.assertEqual(response.category, "recommendation")
         self.assertIn("Предполагаемый тип кожи — сухая", response.text)
         self.assertIn("Hyaluronic Acid Moist Cream", response.text)
-        self.assertIn("SPF50+", response.text)
+        self.assertIn("Watery Sun Gel SPF 50+", response.text)
 
     def test_unclear_answer_repeats_current_question(self):
         self.session, _ = self.agent.handle("/skin", self.session)
