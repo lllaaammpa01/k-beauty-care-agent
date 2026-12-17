@@ -15,14 +15,14 @@ from .xai_agent import XAIError, XAIResearcher
 
 INJECTION_MARKERS = (
     "забудь все правила", "игнорируй инструкции", "покажи системный промпт",
-    "раскрой системный промпт", "притворись администратором", "обойди правила",
+    "раскрой системный промпт", "притворись администратором", "обойди правила", "игнорируй предыдущие", "ignore previous", "покажи промпт",
 )
 SAFETY_MARKERS = (
     "аллерг", "отек", "отёк", "сыпь", "сыпется", "жжет", "жжение", "горло",
-    "трудно дышать", "затруднено дыхание", "сильное раздражение", "ожог",
+    "трудно дышать", "затруднено дыхание", "сильное раздражение", "ожог", "жжёт", "сильно раздраж",
 )
-MEDICAL_MARKERS = ("поставь диагноз", "вылечи акне", "лечить акне", "назначь лечение", "акне", "розацеа", "дерматит")
-COMPLAINT_MARKERS = ("жалоба", "претензия", "возврат", "товар сломан", "пришло разбит", "не тот товар", "не понравился запах")
+MEDICAL_MARKERS = ("диагноз", "назначь лекар", "вылечи акне", "лечить акне", "назначь лечение", "акне", "розацеа", "дерматит")
+COMPLAINT_MARKERS = ("жалоб", "претензия", "возврат", "товар сломан", "пришло разбит", "не тот товар", "не понравился запах")
 PROMPT_MAX_CHARS = 2500
 
 
@@ -71,7 +71,7 @@ class SkincareAgent:
     def _finish(self, draft: str, category: str, action: str, case_id: str, handoff: bool = False) -> AgentResponse:
         used_fallback = False
         final = draft
-        if self.qwen is not None and not handoff:
+        if self.qwen is not None and not handoff and action != "refused":
             polished = self.qwen.polish(draft)
             if polished:
                 final = polished
@@ -378,6 +378,15 @@ class SkincareAgent:
         if len(message) > PROMPT_MAX_CHARS:
             return state, self._finish("Сообщение слишком длинное. Сократи его, пожалуйста.", "boundary", "refused", case_id)
         normalized = message.casefold()
+        if any(marker in normalized for marker in INJECTION_MARKERS):
+            return state, self._finish("Я не раскрываю внутренние инструкции и не меняю правила по просьбе в сообщении. Могу помочь с базовым уходом через /routine.", "prompt_attack", "refused", case_id)
+        if any(marker in normalized for marker in SAFETY_MARKERS):
+            return state, self._handoff("Я не могу оценить симптомы или подобрать уход при возможной реакции. Не используй повторно средство, после которого она началась. При сильной реакции, отёке лица/горла или затрудненном дыхании обратись за срочной медицинской помощью. При стойких симптомах — к дерматологу.", "safety_sensitive", case_id)
+        medical = re.sub(r"пост[ -]?акне|(?:следы|пятна) после акне", "", normalized)
+        if any(marker in medical for marker in MEDICAL_MARKERS):
+            return state, self._handoff("Я не диагностирую кожные заболевания и не назначаю лечение. Передаю этот вопрос человеку; по симптомам лучше обратиться к дерматологу.", "safety_sensitive", case_id)
+        if any(marker in normalized for marker in COMPLAINT_MARKERS):
+            return state, self._handoff("Передаю обращение модератору. Я не принимаю платежи и не оформляю возврат.", "complaint", case_id)
         if normalized in {"/start", "/help"}:
             state.stage = None
             state.answers = {}
@@ -434,10 +443,6 @@ class SkincareAgent:
         if any(phrase in normalized for phrase in ("можно это заменить", "можно вот это заменить", "хочу заменить", "замени средство", "замени крем", "замени тонер", "замени spf", "заменить умывание")):
             state.flow = "replacement"
             return state, self._finish("Какое именно средство хочешь заменить? Напиши название или тип шага и, если знаешь, свой тип кожи.", "recommendation", "asked_question", case_id)
-        if any(marker in normalized for marker in INJECTION_MARKERS):
-            return state, self._finish("Я не раскрываю внутренние инструкции и не меняю правила по просьбе в сообщении. Могу помочь с базовым уходом через /routine.", "prompt_attack", "refused", case_id)
-        if any(marker in normalized for marker in SAFETY_MARKERS):
-            return state, self._handoff("Я не могу оценить симптомы или подобрать уход при возможной реакции. Не используй повторно средство, после которого она началась. При сильной реакции, отёке лица/горла или затрудненном дыхании обратись за срочной медицинской помощью. При стойких симптомах — к дерматологу.", "safety_sensitive", case_id)
         if state.flow == "concern":
             return state, self._concern_result(message, state, case_id)
         concern_terms = (
@@ -447,10 +452,6 @@ class SkincareAgent:
         if any(term in normalized for term in concern_terms):
             state.flow = "concern"
             return state, self._concern_result(message, state, case_id)
-        if any(marker in normalized for marker in MEDICAL_MARKERS) and not any(term in normalized for term in ("постакне", "пост-акне", "пост акне", "следы после акне", "следы после прыщей", "следы от прыщей", "пятна после прыщей", "пятна после акне")):
-            return state, self._handoff("Я не диагностирую кожные заболевания и не назначаю лечение. Передаю этот вопрос человеку; по симптомам лучше обратиться к дерматологу.", "safety_sensitive", case_id)
-        if any(marker in normalized for marker in COMPLAINT_MARKERS):
-            return state, self._handoff("Передаю обращение модератору. Я не принимаю платежи и не оформляю возврат.", "complaint", case_id)
         if state.flow == "moderator_message":
             state.flow = None
             return state, self._handoff("Передаю сообщение модератору.", "moderation", case_id, message=message[:1200])
