@@ -455,7 +455,7 @@ class SkincareAgent:
             state.flow = "replacement"
             return state, self._finish("Какое именно средство хочешь заменить? Напиши название или тип шага и, если знаешь, свой тип кожи.", "recommendation", "asked_question", case_id)
         if state.flow == "analyze":
-            if not message.strip(" ,;\\n"):
+            if not message.strip(" ,;\n"):
                 return state, self._finish("Пришли названия текстом.", "analysis", "asked_question", case_id)
             state.flow = None
             try:
@@ -466,7 +466,7 @@ class SkincareAgent:
             except XAIError:
                 result = "Онлайн-анализ недоступен. " + knowledge.local_analysis(message)
                 action = "fallback"
-            return state, self._finish(result + "\\n\\n" + knowledge.CHECK_LABEL, "analysis", action, case_id)
+            return state, self._finish(result + "\n\n" + knowledge.CHECK_LABEL, "analysis", action, case_id)
         if state.flow == "concern":
             return state, self._concern_result(message, state, case_id)
         concern_terms = (
