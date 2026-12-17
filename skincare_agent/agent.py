@@ -71,7 +71,7 @@ class SkincareAgent:
     def _finish(self, draft: str, category: str, action: str, case_id: str, handoff: bool = False) -> AgentResponse:
         used_fallback = False
         final = draft
-        if self.qwen is not None and not handoff and action != "refused":
+        if self.qwen is not None and not handoff and action not in {"refused", "ai_answer", "fallback", "researched"}:
             polished = self.qwen.polish(draft)
             if polished:
                 final = polished
@@ -223,7 +223,7 @@ class SkincareAgent:
                 answer = self.researcher.analyze_text(text, mode="replacement", skin_type=skin_type)
                 return self._finish(answer, "recommendation", "researched", case_id)
             except XAIError:
-                pass
+                self.journal.append(case_id, "replacement", "fallback")
         display_type = skin_type or "не указанного типа"
         groups = {
             "cleanser": ("boj_cleanser", "roundlab_cleanser", "cosrx_cleanser", "roundlab_birch_cleanser", "roundlab_mugwort_cleanser"),
@@ -337,7 +337,7 @@ class SkincareAgent:
     def _follow_up_answer(self, text: str, session: Session, case_id: str) -> AgentResponse | None:
         value = text.casefold()
         cues = ("после чего", "после умывания", "когда наносить", "как наносить", "как использовать", "с чем использовать", "в каком порядке", "куда наносить", "до крема", "после крема")
-        if not any(cue in value for cue in cues):
+        if not session.last_recommendation or not any(cue in value for cue in cues):
             return None
 
         if session.last_recommendation == "boj_vita_c_serum":
@@ -477,5 +477,13 @@ class SkincareAgent:
             if entry["category"] == "handoff":
                 return state, self._handoff(entry["answer"], "complaint", case_id)
             return state, self._finish(entry["answer"], entry["category"], "answered", case_id)
+        if message and not message.startswith("/") and self.researcher and self.researcher.enabled:
+            try:
+                reply = self.researcher.analyze_text(message, mode="qa")
+                return state, self._finish(reply, "knowledge_question", "ai_answer", case_id)
+            except XAIError:
+                return state, self._finish("Сейчас ИИ недоступен. Попробуй позже или выбери "
+                                           "/routine для подбора из каталога.",
+                                           "knowledge_question", "fallback", case_id)
         return state, self._handoff(knowledge.FAQ[-1]["answer"], "uncertain", case_id)
 
