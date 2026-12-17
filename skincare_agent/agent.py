@@ -221,7 +221,9 @@ class SkincareAgent:
         if self.researcher is not None and self.researcher.enabled:
             try:
                 answer = self.researcher.analyze_text(text, mode="replacement", skin_type=skin_type)
-                return self._finish(answer, "recommendation", "researched", case_id)
+                session.last_recommendation = "replacement"
+                return self._finish(answer + "\n\n" + knowledge.CHECK_LABEL,
+                                    "recommendation", "researched", case_id)
             except XAIError:
                 self.journal.append(case_id, "replacement", "fallback")
         display_type = skin_type or "не указанного типа"
@@ -361,7 +363,7 @@ class SkincareAgent:
                 "напиши его название — уточню порядок."
             )
         elif session.last_recommendation == "replacement":
-            answer = "Я предложила три варианта замены. Напиши название того, который имеешь в виду, и подскажу, на каком шаге его использовать."
+            answer = "Я предложила варианты замены. Напиши название того, который имеешь в виду, и подскажу, на каком шаге его использовать."
         else:
             answer = (
                 "Если ты про сыворотку из предыдущего сообщения: нанеси её после умывания "
@@ -399,6 +401,7 @@ class SkincareAgent:
             report = self.journal.report()
             lines = [f"Всего событий: {report['total']}", "По категориям:"]
             lines.extend(f"• {key}: {value}" for key, value in report["by_category"].items())
+            lines.append(f"Запасных ответов: {report['by_action'].get('fallback', 0)}")
             lines.append("Целостность журнала: " + ("OK" if report["integrity"]["ok"] else "НАРУШЕНА"))
             self.journal.append(case_id, "report", "reported")
             return state, AgentResponse("\n".join(lines), "report", "reported", case_id)
