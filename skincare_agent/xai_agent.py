@@ -68,6 +68,10 @@ class XAIResearcher:
             answer = choice["message"]["content"]
             if choice.get("finish_reason") != "stop" or not isinstance(answer, str) or not answer.strip():
                 raise XAIError()
+            if "tools" in payload:
+                searched = bool(choice["message"].get("executed_tools"))
+                label = "Веб-поиск выполнен." if searched else "Ответ без веб-проверки."
+                return label + "\n\n" + answer.strip()[:3600]
             return answer.strip()[:3600]
         except (HTTPException, OSError, ValueError, KeyError, TypeError, IndexError, AttributeError):
             raise XAIError() from None
