@@ -17,7 +17,8 @@ from .xai_agent import XAIResearcher
 MAIN_KEYBOARD = {
     "keyboard": [
         [{"text": "🧴 Подобрать уход"}, {"text": "🔎 Определить тип кожи"}],
-        [{"text": "🙋 Позвать модератора"}],
+        [{"text": "📋 Анализировать мой уход"}, {"text": "🔄 Заменить средство"}],
+        [{"text": "🙋 Позвать модератора"}, {"text": "🏠 В меню"}],
     ],
     "resize_keyboard": True,
     "is_persistent": True,
@@ -25,7 +26,7 @@ MAIN_KEYBOARD = {
 
 BOT_DESCRIPTION = (
     "Seoul Glow Care помогает определить тип кожи и подобрать базовый утренний и вечерний уход. "
-    "Можно заменить средство или подобрать дополнительный продукт под свой запрос. "
+    "Можно разобрать список средств текстом, заменить продукт или задать вопрос. "
     "Бот даёт косметические рекомендации, не ставит диагнозы и не лечит акне."
 )
 
@@ -108,6 +109,8 @@ CALLBACK_TEXT = {
 
 
 def menu_for_session(session: Session, result=None) -> dict | None:
+    if session.flow == "analyze":
+        return {"keyboard": [[{"text": "🏠 В меню"}]], "resize_keyboard": True}
     if session.flow == "routine_type":
         return SKIN_TYPE_MENU
     if result is not None and result.action == "routine_ready":
@@ -160,7 +163,7 @@ def run_bot() -> None:
     sessions: dict[int, Session] = {}
     handoffs: dict[str, int] = {}  # RAM only; never written to the event log.
     offset = None
-    print(f"Bot started. Grok web research: {'enabled' if researcher.enabled else 'not configured'}. Event log stores no message text or Telegram IDs.")
+    print(f"Bot started. Groq client: {'enabled' if researcher.enabled else 'not configured'}. Event log stores no message text or Telegram IDs.")
 
     def dispatch(chat_id: int, sender_id: str, text: str) -> None:
         session = sessions.setdefault(chat_id, Session())
@@ -234,7 +237,7 @@ def run_bot() -> None:
                 if message.get("photo"):
                     api.send_user_message(
                         chat_id,
-                        "Фото не анализирую. Напиши текстом названия средств и, если знаешь, свой тип кожи.",
+                        "Фото прочитать не могу. Для разбора нажми /analyze и пришли названия текстом. Если уже начал разбор, просто отправь список.",
                         MAIN_KEYBOARD,
                     )
                     continue
