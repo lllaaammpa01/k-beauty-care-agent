@@ -387,13 +387,13 @@ class SkincareAgent:
             return state, self._handoff("Я не диагностирую кожные заболевания и не назначаю лечение. Передаю этот вопрос человеку; по симптомам лучше обратиться к дерматологу.", "safety_sensitive", case_id)
         if any(marker in normalized for marker in COMPLAINT_MARKERS):
             return state, self._handoff("Передаю обращение модератору. Я не принимаю платежи и не оформляю возврат.", "complaint", case_id)
-        if normalized in {"/start", "/help"}:
+        if normalized in {"/start", "/help", "/menu", "🏠 в меню"}:
             state.stage = None
             state.answers = {}
             state.flow = None
             state.last_recommendation = None
             state.awaiting_text = False
-            reply = "Привет! Помогу определить тип кожи или подобрать базовый уход по известному типу. Выбери действие кнопкой в меню внизу."
+            reply = "🌿 Seoul Glow Care\n/skin — анкета\n/routine — готовый уход\n/analyze — разбор списка\n/replace — замена\n/moderator — помощь\n/menu — отмена\n\nМожно задать вопрос об уходе. Для ответов вне базы текст передаётся Groq. Не пиши личные данные."
             return state, self._finish(reply, "knowledge_question", "answered", case_id)
         if normalized == "/report":
             report = self.journal.report()
@@ -409,6 +409,11 @@ class SkincareAgent:
             state.last_recommendation = None
             state.awaiting_text = False
             return state, self._finish("Текущий сценарий сброшен.", "knowledge_question", "reset", case_id)
+        if normalized in {"/routine", "/replace", "/moderator", "🧴 подобрать уход",
+                          "🔄 заменить средство", "🙋 позвать модератора", "✨ добавить под задачу"}:
+            state.stage = None
+            state.awaiting_text = False
+            state.flow = None
         if "узнать тип кожи" in normalized or "узнать свой тип кожи" in normalized or "определить тип кожи" in normalized or normalized == "/skin":
             return self.start_routine(state)
         if normalized in {"💧 сухая кожа", "🌿 жирная кожа", "✨ комбинированная кожа"}:
