@@ -342,3 +342,45 @@ def find_faq(text: str) -> dict | None:
             return entry
     return None
 
+
+
+CHECK_LABEL = "Сверь состав и способ применения на упаковке и в каталоге магазина."
+STEPS = {
+    "first_cleanse": ("снятие макияжа", ("гидрофиль", "cleansing oil", "бальзам")),
+    "cleanser": ("умывание", ("умыва", "пенк", "cleanser", "очищающий гель")),
+    "toner": ("тонер", ("тонер", "toner")),
+    "essence": ("дополнительный уход", ("эссенц", "сыворот", "serum", "essence")),
+    "moisturizer": ("увлажнение", ("крем", "cream", "moisturizer")),
+    "sunscreen": ("защита от солнца", ("spf", "спф", "солнцезащ", "sunscreen")),
+}
+
+
+def local_analysis(text: str) -> str:
+    """Identify exact catalog names first, then estimate roles from explicit labels."""
+    import re
+
+    found = set()
+    lines = ["📋 Разбор без веб-проверки"]
+    items = [s.strip() for s in re.split(r"[,;\n]+", text) if s.strip()]
+    for item in items[:15]:
+        value = item.casefold()
+        product = next((p for p in PRODUCTS.values() if p["name"].casefold() in value), None)
+        groups = [product["group"]] if product else [
+            key for key, (_, words) in STEPS.items() if any(word in value for word in words)]
+        if "sunscreen" in groups and "moisturizer" in groups:
+            groups.remove("moisturizer")
+        found.update(groups)
+        role = ", ".join(STEPS[key][0] for key in groups) or "уточни назначение"
+        lines.append(f"• {item[:85]} — {role}")
+    if len(items) > 15:
+        lines.append("Разобраны первые 15 позиций. Остальные пришли отдельно.")
+    missing = [STEPS[key][0] for key in ("cleanser", "moisturizer", "sunscreen") if key not in found]
+    lines.extend([
+        "☀️ Утро — умывание → увлажнение → SPF.",
+        "🌙 Вечер — снятие макияжа при необходимости → умывание → увлажнение.",
+        "Тонер и эссенция необязательны. Их место до крема, если инструкция допускает.",
+        "В списке не распознано: " + ", ".join(missing) if missing else "Все базовые шаги найдены.",
+        "Вводи активы по одному. Если в списке есть ретинол и отшелушивающие кислоты, "
+        "не начинай их одновременно. По названию нельзя точно определить совместимость.",
+    ])
+    return "\n".join(lines)
