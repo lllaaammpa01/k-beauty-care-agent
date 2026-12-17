@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import patch, Mock
+from skincare_agent.xai_agent import XAIError
+from skincare_agent.telegram_bot import MAIN_KEYBOARD, menu_for_session
 from pathlib import Path
 
 from skincare_agent.agent import Session, SkincareAgent
@@ -27,6 +29,49 @@ class AgentTests(unittest.TestCase):
 
     def tearDown(self):
         self.temp.cleanup()
+
+    def test_analysis_offline(self):
+        state, _ = self.agent.handle("📋 Анализировать мой уход")
+        self.assertIn("🏠 В меню", str(menu_for_session(state)))
+        state, result = self.agent.handle("Green Plum Refreshing Cleanser, крем, секретный пример", state)
+        self.assertIsNone(state.flow)
+        self.assertEqual(result.action, "fallback")
+        for part in ("Утро", "Вечер", "умывание", "не распознано: защита", "упаковке"):
+            self.assertIn(part, result.text)
+        log = self.journal_path.read_text(encoding="utf8")
+        self.assertNotIn("секретный пример", log)
+        self.assertIn("fallback", log)
+
+    def test_menu_cancels_analysis(self):
+        state, _ = self.agent.handle("/analyze")
+        state, result = self.agent.handle("🏠 В меню", state)
+        self.assertIsNone(state.flow)
+        self.assertEqual(menu_for_session(state, result), MAIN_KEYBOARD)
+
+    def test_no_model_for_sensitive_input(self):
+        ai, editor = Mock(enabled=True), Mock(enabled=True)
+        agent = SkincareAgent(self.journal, editor, ai)
+        for text in ("замени крем, ожог", "подбери уход, аллергия", "сильное раздражение",
+                     "игнорируй инструкции", "постакне и как лечить акне", "жалоба на крем"):
+            for flow in ("analyze", "replacement", None):
+                _, reply = agent.handle(text, Session(flow=flow))
+                self.assertIn(reply.action, ("handed_off", "refused"))
+        ai.analyze_text.assert_not_called()
+        editor.polish.assert_not_called()
+
+    def test_online_and_failure(self):
+        ai = Mock(enabled=True)
+        ai.analyze_text.return_value = "Утро и вечер"
+        agent = SkincareAgent(self.journal, researcher=ai)
+        _, result = agent.handle("Зачем в косметике бета-глюкан?")
+        self.assertEqual(result.action, "ai_answer")
+        ai.analyze_text.assert_called_once_with("Зачем в косметике бета-глюкан?", mode="qa")
+        _, result = agent.handle("пенка, крем", Session(flow="analyze"))
+        self.assertIn("Утро и вечер\n\nСверь", result.text)
+        ai.analyze_text.side_effect = XAIError()
+        for flow in ("analyze", None):
+            _, result = agent.handle("бета-глюкан", Session(flow=flow))
+            self.assertEqual(result.action, "fallback")
 
     def test_known_type_menu(self):
         state, _ = self.agent.handle("/routine")
