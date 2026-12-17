@@ -438,11 +438,30 @@ class SkincareAgent:
             state.flow = "moderator_message"
             return state, self._finish("Напиши, что передать модератору. Следующее сообщение отправится ему вместе с номером обращения. Не указывай имя, телефон и другие контакты.", "moderation", "asked_question", case_id)
         if normalized in {"/analyze", "анализ ухода", "📋 анализировать мой уход"}:
-            state.flow = None
-            return state, self._finish("Функция анализа всего списка средств удалена. Используй кнопки для подбора ухода или замены одного средства.", "knowledge_question", "answered", case_id)
+            state.stage = None
+            state.flow = "analyze"
+            state.last_recommendation = None
+            return state, self._finish(
+                "📋 Пришли названия средств одним сообщением через запятую или с новой строки. "
+                "Например, пенка COSRX, крем Isntree, SPF 50. Добавь тип кожи по желанию. "
+                "Для проверки названий используется Groq и веб-поиск. Не указывай личные данные. "
+                "Отмена — /menu.", "analysis", "asked_question", case_id)
         if any(phrase in normalized for phrase in ("можно это заменить", "можно вот это заменить", "хочу заменить", "замени средство", "замени крем", "замени тонер", "замени spf", "заменить умывание")):
             state.flow = "replacement"
             return state, self._finish("Какое именно средство хочешь заменить? Напиши название или тип шага и, если знаешь, свой тип кожи.", "recommendation", "asked_question", case_id)
+        if state.flow == "analyze":
+            if not message.strip(" ,;\\n"):
+                return state, self._finish("Пришли названия текстом.", "analysis", "asked_question", case_id)
+            state.flow = None
+            try:
+                if not self.researcher or not self.researcher.enabled:
+                    raise XAIError()
+                result = self.researcher.analyze_text(message, skin_type=state.answers.get("declared_skin_type"))
+                action = "researched"
+            except XAIError:
+                result = "Онлайн-анализ недоступен. " + knowledge.local_analysis(message)
+                action = "fallback"
+            return state, self._finish(result + "\\n\\n" + knowledge.CHECK_LABEL, "analysis", action, case_id)
         if state.flow == "concern":
             return state, self._concern_result(message, state, case_id)
         concern_terms = (
