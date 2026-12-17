@@ -27,7 +27,7 @@ load_dotenv()
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 HANDOFF_CHAT_ID = os.getenv("HANDOFF_CHAT_ID", "").strip()
-OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "true").lower() in {"1", "true", "yes", "on"}
+OLLAMA_ENABLED = os.getenv("OLLAMA_ENABLED", "false").lower() in {"1", "true", "yes", "on"}
 OLLAMA_URL = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434/api/chat").strip()
 OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "qwen3:4b").strip()
 try:
@@ -37,7 +37,7 @@ except ValueError:
 
 # Optional Grok vision + web search. The Telegram token is not an AI API key.
 XAI_API_KEY = os.getenv("XAI_API_KEY", "").strip()
-XAI_API_URL = os.getenv("XAI_API_URL", "https://api.x.ai/v1/responses").strip()
-XAI_MODEL = os.getenv("XAI_MODEL", "grok-4.7").strip()
+XAI_API_URL = os.getenv("XAI_API_URL", "https://api.groq.com/openai/v1/chat/completions").strip()
+XAI_MODEL = os.getenv("XAI_MODEL", "openai/gpt-oss-120b").strip()
 XAI_TIMEOUT_SECONDS = 45.0
 
