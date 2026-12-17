@@ -174,8 +174,6 @@ class SkincareAgent:
             return "жирная"
         if answers.get("after_wash") == "dry" and answers.get("t_zone") == "none" and answers.get("cheeks") == "dry":
             return "сухая"
-        if answers.get("t_zone") == "t_zone" and answers.get("cheeks") in {"dry", "normal"}:
-            return "комбинированная"
         return "нормальная или комбинированная"
 
     def _routine_result(self, answers: dict[str, str], case_id: str) -> AgentResponse:
