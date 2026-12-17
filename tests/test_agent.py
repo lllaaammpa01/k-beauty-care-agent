@@ -73,6 +73,18 @@ class AgentTests(unittest.TestCase):
             _, result = agent.handle("бета-глюкан", Session(flow=flow))
             self.assertEqual(result.action, "fallback")
 
+    def test_faq_before_model_and_replacement_failure(self):
+        ai = Mock(enabled=True)
+        ai.analyze_text.side_effect = XAIError()
+        agent = SkincareAgent(self.journal, researcher=ai)
+        agent.handle("Обязателен тонер?")
+        ai.analyze_text.assert_not_called()
+        _, reply = agent.handle("крем для сухой кожи", Session(flow="replacement"))
+        self.assertIn("Isntree", reply.text)
+        self.assertEqual(self.journal.report()["by_action"]["fallback"], 1)
+        _, report = agent.handle("/report")
+        self.assertIn("Запасных ответов: 1", report.text)
+
     def test_known_type_menu(self):
         state, _ = self.agent.handle("/routine")
         self.assertEqual(state.flow, "routine_type")
